@@ -1,0 +1,9 @@
+<div class="archive-row">
+  <div class="archive-icon"><%= file.original_name.split('.').pop().toUpperCase() %></div>
+  <div class="archive-details">
+    <div class="archive-title"><%= file.title || file.original_name %></div>
+    <% if (file.description) { %><div class="archive-desc"><%= file.description %></div><% } %>
+    <div class="archive-meta"><%= formatSize(file.size) %> &middot; <%= new Date(file.uploaded_at).toLocaleDateString('en-US', { year:'numeric', month:'short', day:'numeric' }) %></div>
+  </div>
+  <a href="/download/<%= file.id %>" class="btn btn-sm">Download</a>
+</div>

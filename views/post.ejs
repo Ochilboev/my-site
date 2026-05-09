@@ -1,0 +1,16 @@
+<%- include('partials/header', { pageTitle: post.title }) %>
+
+<main class="container">
+  <article class="post-full">
+    <header class="post-header">
+      <div class="post-meta"><%= new Date(post.created_at).toLocaleDateString('en-US', { year:'numeric', month:'long', day:'numeric' }) %></div>
+      <h1><%= post.title %></h1>
+    </header>
+    <div class="post-body"><%- post.html %></div>
+  </article>
+  <div class="post-nav">
+    <a href="/blog">← Back to Blog</a>
+  </div>
+</main>
+
+<%- include('partials/footer') %>

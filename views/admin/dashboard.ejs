@@ -1,0 +1,74 @@
+<%- include('../partials/admin-nav', { pageTitle: 'Dashboard', activePage: 'dashboard' }) %>
+
+<div class="admin-header">
+  <h1>Dashboard</h1>
+</div>
+
+<div class="stats-grid">
+  <div class="stat-card">
+    <div class="stat-num"><%= postCount %></div>
+    <div class="stat-label">Total Posts</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-num"><%= publishedCount %></div>
+    <div class="stat-label">Published</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-num"><%= fileCount %></div>
+    <div class="stat-label">Total Files</div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-num"><%= publicFileCount %></div>
+    <div class="stat-label">Public Files</div>
+  </div>
+</div>
+
+<div class="dashboard-grid">
+  <section>
+    <div class="section-header">
+      <h2>Recent Posts</h2>
+      <a href="/admin/posts/new" class="btn btn-sm">+ New Post</a>
+    </div>
+    <% if (recentPosts.length === 0) { %>
+      <p class="empty">No posts yet. <a href="/admin/posts/new">Write your first post →</a></p>
+    <% } else { %>
+      <table class="data-table">
+        <thead><tr><th>Title</th><th>Status</th><th>Date</th></tr></thead>
+        <tbody>
+          <% recentPosts.forEach(post => { %>
+            <tr>
+              <td><a href="/admin/posts/<%= post.id %>/edit"><%= post.title %></a></td>
+              <td><span class="badge <%= post.published ? 'badge-green' : 'badge-gray' %>"><%= post.published ? 'Published' : 'Draft' %></span></td>
+              <td class="text-muted"><%= new Date(post.created_at).toLocaleDateString() %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    <% } %>
+  </section>
+
+  <section>
+    <div class="section-header">
+      <h2>Recent Files</h2>
+      <a href="/admin/files" class="btn btn-sm">Upload →</a>
+    </div>
+    <% if (recentFiles.length === 0) { %>
+      <p class="empty">No files yet. <a href="/admin/files">Upload your first file →</a></p>
+    <% } else { %>
+      <table class="data-table">
+        <thead><tr><th>File</th><th>Visibility</th><th>Size</th></tr></thead>
+        <tbody>
+          <% recentFiles.forEach(file => { %>
+            <tr>
+              <td><%= file.title || file.original_name %></td>
+              <td><span class="badge <%= file.is_public ? 'badge-green' : 'badge-gray' %>"><%= file.is_public ? 'Public' : 'Private' %></span></td>
+              <td class="text-muted"><%= formatSize(file.size) %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    <% } %>
+  </section>
+</div>
+
+<%- include('../partials/admin-footer') %>

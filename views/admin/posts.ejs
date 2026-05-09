@@ -1,0 +1,47 @@
+<%- include('../partials/admin-nav', { pageTitle: 'Posts', activePage: 'posts' }) %>
+
+<div class="admin-header">
+  <h1>Posts</h1>
+  <a href="/admin/posts/new" class="btn">+ New Post</a>
+</div>
+
+<% if (posts.length === 0) { %>
+  <p class="empty">No posts yet. <a href="/admin/posts/new">Write your first post →</a></p>
+<% } else { %>
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th>Title</th>
+        <th>Status</th>
+        <th>Date</th>
+        <th>Actions</th>
+      </tr>
+    </thead>
+    <tbody>
+      <% posts.forEach(post => { %>
+        <tr>
+          <td>
+            <strong><%= post.title %></strong>
+            <% if (post.published) { %>
+              <br><small><a href="/blog/<%= post.slug %>" target="_blank" class="text-muted">View ↗</a></small>
+            <% } %>
+          </td>
+          <td><span class="badge <%= post.published ? 'badge-green' : 'badge-gray' %>"><%= post.published ? 'Published' : 'Draft' %></span></td>
+          <td class="text-muted"><%= new Date(post.created_at).toLocaleDateString() %></td>
+          <td class="actions">
+            <a href="/admin/posts/<%= post.id %>/edit" class="btn btn-sm">Edit</a>
+            <form method="POST" action="/admin/posts/<%= post.id %>/toggle" style="display:inline">
+              <button class="btn btn-sm btn-outline"><%= post.published ? 'Unpublish' : 'Publish' %></button>
+            </form>
+            <form method="POST" action="/admin/posts/<%= post.id %>/delete" style="display:inline"
+              onsubmit="return confirm('Delete this post? This cannot be undone.')">
+              <button class="btn btn-sm btn-danger">Delete</button>
+            </form>
+          </td>
+        </tr>
+      <% }) %>
+    </tbody>
+  </table>
+<% } %>
+
+<%- include('../partials/admin-footer') %>

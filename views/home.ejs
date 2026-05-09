@@ -1,0 +1,52 @@
+<%- include('partials/header', { pageTitle: 'Home' }) %>
+
+<main class="container">
+  <section class="hero">
+    <h1><%= siteName %></h1>
+    <p class="hero-sub">Thoughts, writings, and shared files.</p>
+  </section>
+
+  <section class="section">
+    <div class="section-header">
+      <h2>Latest Posts</h2>
+      <a href="/blog" class="see-all">See all →</a>
+    </div>
+    <% if (posts.length === 0) { %>
+      <p class="empty">No posts yet.</p>
+    <% } else { %>
+      <div class="post-list">
+        <% posts.forEach(post => { %>
+          <article class="post-card">
+            <div class="post-meta"><%= new Date(post.created_at).toLocaleDateString('en-US', { year:'numeric', month:'long', day:'numeric' }) %></div>
+            <h3><a href="/blog/<%= post.slug %>"><%= post.title %></a></h3>
+            <% if (post.excerpt) { %><p class="post-excerpt"><%= post.excerpt %></p><% } %>
+          </article>
+        <% }) %>
+      </div>
+    <% } %>
+  </section>
+
+  <section class="section">
+    <div class="section-header">
+      <h2>Recent Files</h2>
+      <a href="/archives" class="see-all">See all →</a>
+    </div>
+    <% if (files.length === 0) { %>
+      <p class="empty">No files shared yet.</p>
+    <% } else { %>
+      <div class="file-grid">
+        <% files.forEach(file => { %>
+          <a href="/download/<%= file.id %>" class="file-card">
+            <div class="file-icon"><%= file.original_name.split('.').pop().toUpperCase() %></div>
+            <div class="file-info">
+              <div class="file-title"><%= file.title || file.original_name %></div>
+              <div class="file-size"><%= formatSize(file.size) %></div>
+            </div>
+          </a>
+        <% }) %>
+      </div>
+    <% } %>
+  </section>
+</main>
+
+<%- include('partials/footer') %>

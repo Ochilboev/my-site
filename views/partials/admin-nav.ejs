@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title><%= typeof pageTitle !== 'undefined' ? pageTitle + ' · ' : '' %>Admin · <%= siteName %></title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body class="admin-body">
+<div class="admin-layout">
+  <aside class="sidebar">
+    <div class="sidebar-brand"><a href="/admin"><%= siteName %></a></div>
+    <nav class="sidebar-nav">
+      <a href="/admin" class="<%= typeof activePage !== 'undefined' && activePage === 'dashboard' ? 'active' : '' %>">Dashboard</a>
+      <a href="/admin/posts" class="<%= typeof activePage !== 'undefined' && activePage === 'posts' ? 'active' : '' %>">Posts</a>
+      <a href="/admin/files" class="<%= typeof activePage !== 'undefined' && activePage === 'files' ? 'active' : '' %>">Files</a>
+      <hr>
+      <a href="/" target="_blank">View Site ↗</a>
+      <a href="/admin/logout">Logout</a>
+    </nav>
+  </aside>
+  <div class="admin-content">
