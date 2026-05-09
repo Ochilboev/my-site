@@ -9,7 +9,7 @@ const { marked } = require('marked');
 const db = require('./db');
 
 const app = express();
-const PORT = process.env.PORT || 3000;
+const PORT = process.env.PORT || 8080;
 const SITE_NAME = process.env.SITE_NAME || 'My Site';
 
 const ADMIN_HASH = bcrypt.hashSync(process.env.ADMIN_PASSWORD || 'changeme', 10);
