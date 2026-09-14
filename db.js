@@ -1,127 +1,138 @@
-const fs = require('fs');
-const path = require('path');
+const { createClient } = require('@supabase/supabase-js');
 
-const dataDir = process.env.DATA_DIR || path.join(__dirname, 'data');
-const dbFile = path.join(dataDir, 'db.json');
-
-if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
-
-function load() {
-  if (fs.existsSync(dbFile)) {
-    return JSON.parse(fs.readFileSync(dbFile, 'utf8'));
-  }
-  return { posts: [], files: [], nextPostId: 1, nextFileId: 1 };
-}
-
-function save(data) {
-  fs.writeFileSync(dbFile, JSON.stringify(data, null, 2));
-}
+const supabase = createClient(
+  process.env.SUPABASE_URL,
+  process.env.SUPABASE_ANON_KEY
+);
 
 const db = {
   // ── Posts ──────────────────────────────────
-  getPosts(filter = {}) {
-    let posts = load().posts;
-    if (filter.published !== undefined) posts = posts.filter(p => p.published === filter.published);
-    return posts.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+  async getPosts(filter = {}) {
+    let query = supabase.from('posts').select('*').order('created_at', { ascending: false });
+    if (filter.published !== undefined) query = query.eq('published', filter.published);
+    const { data, error } = await query;
+    if (error) throw error;
+    return data || [];
   },
 
-  getPost(id) {
-    return load().posts.find(p => p.id === Number(id)) || null;
+  async getPost(id) {
+    const { data } = await supabase.from('posts').select('*').eq('id', id).single();
+    return data || null;
   },
 
-  getPostBySlug(slug) {
-    return load().posts.find(p => p.slug === slug) || null;
+  async getPostBySlug(slug) {
+    const { data } = await supabase.from('posts').select('*').eq('slug', slug).single();
+    return data || null;
   },
 
-  slugExists(slug) {
-    return !!load().posts.find(p => p.slug === slug);
+  async slugExists(slug) {
+    const { data } = await supabase.from('posts').select('id').eq('slug', slug).maybeSingle();
+    return !!data;
   },
 
-  createPost({ title, slug, content, excerpt, published }) {
-    const data = load();
-    const post = {
-      id: data.nextPostId++,
+  async createPost({ title, slug, content, excerpt, published }) {
+    const { data, error } = await supabase.from('posts').insert({
       title, slug, content,
       excerpt: excerpt || '',
-      published: published ? true : false,
-      created_at: new Date().toISOString(),
+      published: !!published
+    }).select().single();
+    if (error) throw error;
+    return data;
+  },
+
+  async updatePost(id, { title, content, excerpt, published }) {
+    const { error } = await supabase.from('posts').update({
+      title, content,
+      excerpt: excerpt || '',
+      published: !!published,
       updated_at: new Date().toISOString()
-    };
-    data.posts.push(post);
-    save(data);
-    return post;
+    }).eq('id', id);
+    if (error) throw error;
   },
 
-  updatePost(id, { title, content, excerpt, published }) {
-    const data = load();
-    const post = data.posts.find(p => p.id === Number(id));
-    if (post) {
-      post.title = title;
-      post.content = content;
-      post.excerpt = excerpt || '';
-      post.published = published ? true : false;
-      post.updated_at = new Date().toISOString();
-      save(data);
-    }
+  async togglePostPublished(id) {
+    const post = await this.getPost(id);
+    if (post) await supabase.from('posts').update({ published: !post.published }).eq('id', id);
   },
 
-  togglePostPublished(id) {
-    const data = load();
-    const post = data.posts.find(p => p.id === Number(id));
-    if (post) { post.published = !post.published; save(data); }
+  async deletePost(id) {
+    await supabase.from('posts').delete().eq('id', id);
   },
 
-  deletePost(id) {
-    const data = load();
-    data.posts = data.posts.filter(p => p.id !== Number(id));
-    save(data);
+  async countPosts() {
+    const { count } = await supabase.from('posts').select('*', { count: 'exact', head: true });
+    return count || 0;
   },
 
-  countPosts() { return load().posts.length; },
-  countPublishedPosts() { return load().posts.filter(p => p.published).length; },
+  async countPublishedPosts() {
+    const { count } = await supabase.from('posts').select('*', { count: 'exact', head: true }).eq('published', true);
+    return count || 0;
+  },
 
   // ── Files ──────────────────────────────────
-  getFiles(filter = {}) {
-    let files = load().files;
-    if (filter.is_public !== undefined) files = files.filter(f => f.is_public === filter.is_public);
-    return files.sort((a, b) => new Date(b.uploaded_at) - new Date(a.uploaded_at));
+  async getFiles(filter = {}) {
+    let query = supabase.from('files').select('*').order('uploaded_at', { ascending: false });
+    if (filter.is_public !== undefined) query = query.eq('is_public', filter.is_public);
+    const { data, error } = await query;
+    if (error) throw error;
+    return data || [];
   },
 
-  getFile(id) {
-    return load().files.find(f => f.id === Number(id)) || null;
+  async getFile(id) {
+    const { data } = await supabase.from('files').select('*').eq('id', id).single();
+    return data || null;
   },
 
-  createFile({ filename, original_name, title, description, category, is_public, size }) {
-    const data = load();
-    const file = {
-      id: data.nextFileId++,
+  async createFile({ filename, original_name, title, description, category, is_public, size }) {
+    const { data, error } = await supabase.from('files').insert({
       filename, original_name,
       title: title || original_name,
       description: description || '',
       category: category || '',
-      is_public: is_public ? true : false,
-      size: size || 0,
-      uploaded_at: new Date().toISOString()
-    };
-    data.files.push(file);
-    save(data);
-    return file;
+      is_public: !!is_public,
+      size: size || 0
+    }).select().single();
+    if (error) throw error;
+    return data;
   },
 
-  toggleFilePublic(id) {
-    const data = load();
-    const file = data.files.find(f => f.id === Number(id));
-    if (file) { file.is_public = !file.is_public; save(data); }
+  async toggleFilePublic(id) {
+    const file = await this.getFile(id);
+    if (file) await supabase.from('files').update({ is_public: !file.is_public }).eq('id', id);
   },
 
-  deleteFile(id) {
-    const data = load();
-    data.files = data.files.filter(f => f.id !== Number(id));
-    save(data);
+  async deleteFile(id) {
+    const file = await this.getFile(id);
+    if (file) {
+      await supabase.storage.from('uploads').remove([file.filename]);
+      await supabase.from('files').delete().eq('id', id);
+    }
   },
 
-  countFiles() { return load().files.length; },
-  countPublicFiles() { return load().files.filter(f => f.is_public).length; }
+  async countFiles() {
+    const { count } = await supabase.from('files').select('*', { count: 'exact', head: true });
+    return count || 0;
+  },
+
+  async countPublicFiles() {
+    const { count } = await supabase.from('files').select('*', { count: 'exact', head: true }).eq('is_public', true);
+    return count || 0;
+  },
+
+  // ── Storage ────────────────────────────────
+  async uploadFile(filename, buffer, mimetype) {
+    const { error } = await supabase.storage.from('uploads').upload(filename, buffer, {
+      contentType: mimetype,
+      upsert: false
+    });
+    if (error) throw error;
+  },
+
+  async getSignedUrl(filename) {
+    const { data, error } = await supabase.storage.from('uploads').createSignedUrl(filename, 3600);
+    if (error) throw error;
+    return data.signedUrl;
+  }
 };
 
-module.exports = db;
+module.exports = { db, supabase };

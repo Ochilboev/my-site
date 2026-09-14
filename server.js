@@ -3,31 +3,18 @@ const express = require('express');
 const session = require('express-session');
 const multer = require('multer');
 const path = require('path');
-const fs = require('fs');
 const bcrypt = require('bcryptjs');
 const { marked } = require('marked');
-const db = require('./db');
+const { db } = require('./db');
 
 const app = express();
 const PORT = process.env.PORT || 8080;
 const SITE_NAME = process.env.SITE_NAME || 'My Site';
-
 const ADMIN_HASH = bcrypt.hashSync(process.env.ADMIN_PASSWORD || 'changeme', 10);
 
-const uploadsDir = process.env.UPLOADS_DIR || path.join(__dirname, 'uploads');
-if (!fs.existsSync(uploadsDir)) fs.mkdirSync(uploadsDir, { recursive: true });
+// Use memory storage — files go directly to Supabase
+const upload = multer({ storage: multer.memoryStorage() });
 
-// File upload config
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => cb(null, uploadsDir),
-  filename: (req, file, cb) => {
-    const unique = Date.now() + '-' + Math.round(Math.random() * 1e9);
-    cb(null, unique + path.extname(file.originalname));
-  }
-});
-const upload = multer({ storage });
-
-// App setup
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, 'views'));
 app.use(express.static(path.join(__dirname, 'public')));
@@ -59,37 +46,36 @@ const formatSize = (bytes) => {
 //  PUBLIC ROUTES
 // ─────────────────────────────────────────
 
-app.get('/', (req, res) => {
-  const posts = db.getPosts({ published: true }).slice(0, 5);
-  const files = db.getFiles({ is_public: true }).slice(0, 6);
+app.get('/', async (req, res) => {
+  const posts = (await db.getPosts({ published: true })).slice(0, 5);
+  const files = (await db.getFiles({ is_public: true })).slice(0, 6);
   res.render('home', { posts, files, siteName: SITE_NAME, formatSize });
 });
 
-app.get('/blog', (req, res) => {
-  const posts = db.getPosts({ published: true });
+app.get('/blog', async (req, res) => {
+  const posts = await db.getPosts({ published: true });
   res.render('blog', { posts, siteName: SITE_NAME });
 });
 
-app.get('/blog/:slug', (req, res) => {
-  const post = db.getPostBySlug(req.params.slug);
+app.get('/blog/:slug', async (req, res) => {
+  const post = await db.getPostBySlug(req.params.slug);
   if (!post || !post.published) return res.status(404).render('404', { siteName: SITE_NAME });
   post.html = marked(post.content);
   res.render('post', { post, siteName: SITE_NAME });
 });
 
-app.get('/archives', (req, res) => {
-  const files = db.getFiles({ is_public: true });
+app.get('/archives', async (req, res) => {
+  const files = await db.getFiles({ is_public: true });
   const categories = [...new Set(files.map(f => f.category).filter(Boolean))];
   res.render('archives', { files, categories, siteName: SITE_NAME, formatSize });
 });
 
-app.get('/download/:id', (req, res) => {
-  const file = db.getFile(req.params.id);
+app.get('/download/:id', async (req, res) => {
+  const file = await db.getFile(req.params.id);
   if (!file) return res.status(404).send('File not found');
   if (!file.is_public && !req.session.isAdmin) return res.status(403).send('Access denied');
-  const filePath = path.join(uploadsDir, file.filename);
-  if (!fs.existsSync(filePath)) return res.status(404).send('File missing from disk');
-  res.download(filePath, file.original_name);
+  const url = await db.getSignedUrl(file.filename);
+  res.redirect(url);
 });
 
 // ─────────────────────────────────────────
@@ -119,15 +105,15 @@ app.get('/admin/logout', (req, res) => {
 //  ADMIN DASHBOARD
 // ─────────────────────────────────────────
 
-app.get('/admin', requireAuth, (req, res) => {
+app.get('/admin', requireAuth, async (req, res) => {
   res.render('admin/dashboard', {
     siteName: SITE_NAME,
-    postCount: db.countPosts(),
-    publishedCount: db.countPublishedPosts(),
-    fileCount: db.countFiles(),
-    publicFileCount: db.countPublicFiles(),
-    recentPosts: db.getPosts().slice(0, 5),
-    recentFiles: db.getFiles().slice(0, 5),
+    postCount: await db.countPosts(),
+    publishedCount: await db.countPublishedPosts(),
+    fileCount: await db.countFiles(),
+    publicFileCount: await db.countPublicFiles(),
+    recentPosts: (await db.getPosts()).slice(0, 5),
+    recentFiles: (await db.getFiles()).slice(0, 5),
     formatSize
   });
 });
@@ -136,47 +122,47 @@ app.get('/admin', requireAuth, (req, res) => {
 //  ADMIN POSTS
 // ─────────────────────────────────────────
 
-app.get('/admin/posts', requireAuth, (req, res) => {
-  res.render('admin/posts', { posts: db.getPosts(), siteName: SITE_NAME });
+app.get('/admin/posts', requireAuth, async (req, res) => {
+  res.render('admin/posts', { posts: await db.getPosts(), siteName: SITE_NAME });
 });
 
 app.get('/admin/posts/new', requireAuth, (req, res) => {
   res.render('admin/edit-post', { siteName: SITE_NAME, post: null, error: null });
 });
 
-app.post('/admin/posts/new', requireAuth, (req, res) => {
+app.post('/admin/posts/new', requireAuth, async (req, res) => {
   const { title, content, excerpt, published } = req.body;
   if (!title || !content) {
     return res.render('admin/edit-post', { siteName: SITE_NAME, post: req.body, error: 'Title and content are required.' });
   }
   let slug = slugify(title);
-  if (db.slugExists(slug)) slug += '-' + Date.now();
-  db.createPost({ title, slug, content, excerpt, published });
+  if (await db.slugExists(slug)) slug += '-' + Date.now();
+  await db.createPost({ title, slug, content, excerpt, published });
   res.redirect('/admin/posts');
 });
 
-app.get('/admin/posts/:id/edit', requireAuth, (req, res) => {
-  const post = db.getPost(req.params.id);
+app.get('/admin/posts/:id/edit', requireAuth, async (req, res) => {
+  const post = await db.getPost(req.params.id);
   if (!post) return res.status(404).send('Post not found');
   res.render('admin/edit-post', { siteName: SITE_NAME, post, error: null });
 });
 
-app.post('/admin/posts/:id/edit', requireAuth, (req, res) => {
+app.post('/admin/posts/:id/edit', requireAuth, async (req, res) => {
   const { title, content, excerpt, published } = req.body;
   if (!title || !content) {
     return res.render('admin/edit-post', { siteName: SITE_NAME, post: { ...req.body, id: req.params.id }, error: 'Title and content are required.' });
   }
-  db.updatePost(req.params.id, { title, content, excerpt, published });
+  await db.updatePost(req.params.id, { title, content, excerpt, published });
   res.redirect('/admin/posts');
 });
 
-app.post('/admin/posts/:id/delete', requireAuth, (req, res) => {
-  db.deletePost(req.params.id);
+app.post('/admin/posts/:id/delete', requireAuth, async (req, res) => {
+  await db.deletePost(req.params.id);
   res.redirect('/admin/posts');
 });
 
-app.post('/admin/posts/:id/toggle', requireAuth, (req, res) => {
-  db.togglePostPublished(req.params.id);
+app.post('/admin/posts/:id/toggle', requireAuth, async (req, res) => {
+  await db.togglePostPublished(req.params.id);
   res.redirect('/admin/posts');
 });
 
@@ -184,15 +170,18 @@ app.post('/admin/posts/:id/toggle', requireAuth, (req, res) => {
 //  ADMIN FILES
 // ─────────────────────────────────────────
 
-app.get('/admin/files', requireAuth, (req, res) => {
-  res.render('admin/files', { files: db.getFiles(), siteName: SITE_NAME, formatSize });
+app.get('/admin/files', requireAuth, async (req, res) => {
+  res.render('admin/files', { files: await db.getFiles(), siteName: SITE_NAME, formatSize });
 });
 
-app.post('/admin/files/upload', requireAuth, upload.single('file'), (req, res) => {
+app.post('/admin/files/upload', requireAuth, upload.single('file'), async (req, res) => {
   if (!req.file) return res.redirect('/admin/files');
   const { title, description, category, is_public } = req.body;
-  db.createFile({
-    filename: req.file.filename,
+  const unique = Date.now() + '-' + Math.round(Math.random() * 1e9);
+  const filename = unique + path.extname(req.file.originalname);
+  await db.uploadFile(filename, req.file.buffer, req.file.mimetype);
+  await db.createFile({
+    filename,
     original_name: req.file.originalname,
     title, description, category, is_public,
     size: req.file.size
@@ -200,18 +189,13 @@ app.post('/admin/files/upload', requireAuth, upload.single('file'), (req, res) =
   res.redirect('/admin/files');
 });
 
-app.post('/admin/files/:id/toggle', requireAuth, (req, res) => {
-  db.toggleFilePublic(req.params.id);
+app.post('/admin/files/:id/toggle', requireAuth, async (req, res) => {
+  await db.toggleFilePublic(req.params.id);
   res.redirect('/admin/files');
 });
 
-app.post('/admin/files/:id/delete', requireAuth, (req, res) => {
-  const file = db.getFile(req.params.id);
-  if (file) {
-    const fp = path.join(uploadsDir, file.filename);
-    if (fs.existsSync(fp)) fs.unlinkSync(fp);
-    db.deleteFile(req.params.id);
-  }
+app.post('/admin/files/:id/delete', requireAuth, async (req, res) => {
+  await db.deleteFile(req.params.id);
   res.redirect('/admin/files');
 });
 
@@ -223,4 +207,8 @@ app.use((req, res) => {
   res.status(404).render('404', { siteName: SITE_NAME });
 });
 
-app.listen(PORT, () => console.log(`Running on http://localhost:${PORT}`));
+if (process.env.NODE_ENV !== 'production') {
+  app.listen(PORT, () => console.log(`Running on http://localhost:${PORT}`));
+}
+
+module.exports = app;
